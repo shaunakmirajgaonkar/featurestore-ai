@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FeatureStore AI — Feature Management Dashboard</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.44.0/iconfont/tabler-icons.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link rel="stylesheet" href="/static/dashboard.css" />
+</head>
+<body>
+<div class="shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <i class="ti ti-database-cog" aria-hidden="true"></i>
+      <span>FeatureStore AI</span>
+    </div>
+    <div class="topbar-right">
+      <span class="status-pill up" id="live-status"><i class="ti ti-circle-filled" aria-hidden="true"></i> connecting…</span>
+      <button id="refresh-btn"><i class="ti ti-refresh" aria-hidden="true"></i> refresh</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="overview"><i class="ti ti-layout-dashboard" aria-hidden="true"></i> overview</button>
+    <button class="tab" data-tab="groups"><i class="ti ti-stack-2" aria-hidden="true"></i> feature groups</button>
+    <button class="tab" data-tab="detail"><i class="ti ti-git-commit" aria-hidden="true"></i> versions &amp; ingest</button>
+    <button class="tab" data-tab="serving"><i class="ti ti-bolt" aria-hidden="true"></i> serving</button>
+    <button class="tab" data-tab="quality"><i class="ti ti-shield-check" aria-hidden="true"></i> quality</button>
+  </nav>
+
+  <main>
+    <section id="tab-overview" class="tab-panel active">
+      <div class="metric-grid" id="metric-grid"></div>
+      <div class="panel-row">
+        <div class="card chart-card">
+          <div class="card-head">serving latency (recent lookups)</div>
+          <div class="chart-wrap"><canvas id="latencyChart" role="img" aria-label="Line chart of recent online serving latency">Recent serving latency.</canvas></div>
+        </div>
+        <div class="card chart-card">
+          <div class="card-head">records per feature group</div>
+          <div class="chart-wrap"><canvas id="recordsChart" role="img" aria-label="Bar chart of offline and online record counts per feature group">Records per feature group.</canvas></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">feature groups summary</div>
+        <table class="data-table" id="groups-summary-table">
+          <thead><tr><th>name</th><th>offline records</th><th>online entities</th><th>rejected writes</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-groups" class="tab-panel">
+      <div class="card">
+        <div class="card-head">create new feature group</div>
+        <div class="form-grid">
+          <input id="new-fg-name" type="text" placeholder="name (e.g. user_features)" />
+          <input id="new-fg-entity" type="text" placeholder="entity key (e.g. user_id)" />
+          <input id="new-fg-desc" type="text" placeholder="description" />
+          <textarea id="new-fg-schema" rows="4" placeholder='schema as JSON, e.g. {"age": {"type":"int","nullable":false,"min":0,"max":120}, "score": {"type":"float","nullable":true}}'></textarea>
+          <input id="new-fg-commit" type="text" placeholder="commit message" value="Initial schema" />
+          <button id="create-fg-btn"><i class="ti ti-plus" aria-hidden="true"></i> create feature group</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">all feature groups</div>
+        <div id="fg-list"></div>
+      </div>
+    </section>
+
+    <section id="tab-detail" class="tab-panel">
+      <div class="card">
+        <div class="card-head">select a feature group</div>
+        <select id="fg-selector"><option value="">— select a feature group —</option></select>
+      </div>
+      <div id="detail-content" style="display:none;">
+        <div class="panel-row">
+          <div class="card">
+            <div class="card-head">new schema version</div>
+            <div class="form-grid">
+              <textarea id="version-schema" rows="4" placeholder="Updated schema JSON"></textarea>
+              <input id="version-commit" type="text" placeholder="commit message" />
+              <button id="create-version-btn"><i class="ti ti-git-commit" aria-hidden="true"></i> commit new version</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head">ingest a record</div>
+            <div class="form-grid">
+              <input id="ingest-entity-id" type="text" placeholder="entity_id (e.g. user_042)" />
+              <textarea id="ingest-values" rows="3" placeholder='values as JSON, matching the schema'></textarea>
+              <button id="ingest-btn"><i class="ti ti-upload" aria-hidden="true"></i> ingest</button>
+            </div>
+            <div id="ingest-result"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">versions</div>
+          <div id="version-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">recent validation log <span class="muted-note">rejected writes show exact errors</span></div>
+          <table class="data-table" id="validation-table">
+            <thead><tr><th>time</th><th>entity</th><th>status</th><th>errors</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-serving" class="tab-panel">
+      <div class="panel-row">
+        <div class="card">
+          <div class="card-head">online lookup <span class="muted-note">low-latency, latest value per entity — for inference</span></div>
+          <div class="form-grid">
+            <select id="online-fg-selector"><option value="">— select a feature group —</option></select>
+            <input id="online-entity-ids" type="text" placeholder="entity IDs, comma-separated (e.g. user_001, user_002)" />
+            <button id="online-lookup-btn"><i class="ti ti-search" aria-hidden="true"></i> lookup</button>
+          </div>
+          <div id="online-result"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">point-in-time training set <span class="muted-note">values as of a past timestamp — for training, no future leakage</span></div>
+          <div class="form-grid">
+            <select id="offline-fg-selector"><option value="">— select a feature group —</option></select>
+            <input id="offline-entity-ids" type="text" placeholder="entity IDs, comma-separated" />
+            <input id="offline-as-of" type="text" placeholder="as-of date (YYYY-MM-DD), blank = now" />
+            <button id="offline-lookup-btn"><i class="ti ti-clock-back" aria-hidden="true"></i> get training set</button>
+          </div>
+          <div id="offline-result"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-quality" class="tab-panel">
+      <div class="card">
+        <div class="card-head">select a feature group</div>
+        <select id="quality-fg-selector"><option value="">— select a feature group —</option></select>
+      </div>
+      <div id="quality-content" style="display:none;">
+        <div class="metric-grid" id="quality-metric-grid"></div>
+        <div class="card">
+          <div class="card-head">training / serving skew per feature <span class="muted-note">large skew means offline and online data no longer match</span></div>
+          <table class="data-table" id="skew-table">
+            <thead><tr><th>feature</th><th>offline mean</th><th>online mean</th><th>skew</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="/static/dashboard.js"></script>
+</body>
+</html>
